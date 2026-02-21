@@ -1,0 +1,283 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Document Preprocessing</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #1a1a1a; color: #e0e0e0; min-height: 100vh; display: flex; flex-direction: column; }
+    .layout { display: flex; flex: 1; min-height: 0; }
+    .sidebar { width: 320px; padding: 1rem; background: #252525; border-right: 1px solid #333; display: flex; flex-direction: column; min-height: 0; }
+    .sidebar-content { flex: 1; min-height: 0; overflow-y: auto; }
+    .sidebar h2 { margin: 0 0 0.5rem 0; font-size: 1rem; font-weight: 600; color: #fff; }
+    .sidebar .section { margin-bottom: 1.25rem; }
+    .sidebar .section-title { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #888; margin-bottom: 0.5rem; }
+    .effect-block { margin-bottom: 1rem; }
+    .effect-block > label { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 500; }
+    .effect-block input[type="checkbox"] { width: 18px; height: 18px; accent-color: #4a9eff; }
+    .effect-settings { display: none; margin-top: 0.75rem; margin-left: 0.5rem; padding-left: 0.75rem; border-left: 2px solid #333; }
+    .effect-block:has(input[type="checkbox"]:checked) .effect-settings { display: block; }
+    .effect-settings .control { margin-bottom: 0.75rem; }
+    .effect-settings .control:last-child { margin-bottom: 0; }
+    .effect-settings label { display: block; font-weight: normal; margin-bottom: 0.25rem; font-size: 0.9rem; color: #bbb; }
+    .effect-settings input[type="range"] { width: 100%; }
+    .effect-settings input[type="number"] { width: 4rem; padding: 0.25rem; background: #333; border: 1px solid #444; color: #e0e0e0; border-radius: 4px; }
+    .effect-settings select { padding: 0.25rem 0.5rem; background: #333; border: 1px solid #444; color: #e0e0e0; border-radius: 4px; width: 100%; max-width: 12rem; }
+    .range-value { font-size: 0.85rem; color: #999; margin-left: 0.5rem; }
+    .main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1rem; min-height: 0; }
+    .preview-wrap { max-width: 100%; max-height: 100%; display: flex; align-items: center; justify-content: center; }
+    .preview-wrap img { max-width: 100%; max-height: 80vh; object-fit: contain; background: #2a2a2a; }
+    .upload-row { margin-bottom: 1rem; }
+    .upload-row input[type="file"] { font-size: 0.9rem; }
+    .status { font-size: 0.85rem; color: #888; margin-top: 0.5rem; }
+    .status.error { color: #e07070; }
+    .status.loading { color: #8ab4f8; }
+    .sidebar-footer { margin-top: auto; padding-top: 1rem; border-top: 1px solid #333; }
+    .sidebar-footer .btn { width: 100%; padding: 0.5rem 1rem; background: #333; color: #e0e0e0; border: 1px solid #444; border-radius: 4px; cursor: pointer; font-size: 0.9rem; }
+    .sidebar-footer .btn:hover { background: #3a3a3a; }
+    .code-sidebar { position: fixed; top: 0; right: 0; width: 480px; max-width: 100%; height: 100vh; background: #252525; border-left: 1px solid #333; display: none; flex-direction: column; z-index: 100; box-shadow: -4px 0 12px rgba(0,0,0,0.3); }
+    .code-sidebar.is-open { display: flex; }
+    .code-sidebar-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem; border-bottom: 1px solid #333; flex-shrink: 0; }
+    .code-sidebar-header .btn-copy { padding: 0.4rem 0.75rem; background: #4a9eff; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 0.85rem; }
+    .code-sidebar-header .btn-copy:hover { background: #3a8eef; }
+    .code-sidebar-close { background: none; border: none; color: #888; cursor: pointer; font-size: 1.25rem; line-height: 1; padding: 0.25rem; }
+    .code-sidebar-close:hover { color: #fff; }
+    .code-sidebar-content { flex: 1; overflow: auto; padding: 1rem; }
+    .code-sidebar-content pre { margin: 0; font-size: 0.8rem; line-height: 1.4; color: #e0e0e0; white-space: pre-wrap; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-content">
+      <h2>Document Preprocessing</h2>
+      <div class="upload-row">
+        <input type="file" id="document" accept="image/*,application/pdf" />
+        <div id="upload-status" class="status"></div>
+      </div>
+
+      <div class="effect-block" style="margin-bottom: 1.25rem;">
+        <label>
+          <input type="checkbox" id="shouldConvertToGrayscale" />
+          Convert to grayscale
+        </label>
+        <div class="effect-settings">
+          <div class="control">
+            <label for="grayscaleStrategy">Channel</label>
+            <select id="grayscaleStrategy">
+              <option value="standard">Standard (luminance)</option>
+              <option value="red">Red</option>
+              <option value="green">Green</option>
+              <option value="blue">Blue</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Geometry</div>
+        <div class="effect-block">
+          <label>
+            <input type="checkbox" id="shouldCropBorders" />
+            Crop borders
+          </label>
+          <div class="effect-settings">
+            <div class="control">
+              <label for="cropPixels">Pixels from each side</label>
+              <input type="range" id="cropPixels" min="0" max="200" value="10" />
+              <span id="cropPixelsValue" class="range-value">10</span>
+            </div>
+          </div>
+        </div>
+        <div class="effect-block">
+          <label>
+            <input type="checkbox" id="shouldApplyDeskew" />
+            Deskew
+          </label>
+          <div class="effect-settings">
+            <div class="control">
+              <label for="deskewMaxAngle">Max angle (degrees)</label>
+              <input type="range" id="deskewMaxAngle" min="1" max="15" value="10" step="1" />
+              <span id="deskewMaxAngleValue" class="range-value">10</span>
+            </div>
+          </div>
+        </div>
+        <div class="effect-block">
+          <label>
+            <input type="checkbox" id="shouldResize" />
+            Resize
+          </label>
+          <div class="effect-settings">
+            <div class="control">
+              <label for="resizeScale">Scale factor</label>
+              <input type="range" id="resizeScale" min="0.25" max="2" value="1" step="0.05" />
+              <span id="resizeScaleValue" class="range-value">1</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Color & contrast</div>
+        <div class="effect-block">
+          <label>
+            <input type="checkbox" id="shouldNormalizeBackground" />
+            Background normalization
+          </label>
+          <div class="effect-settings">
+            <div class="control">
+              <label for="backgroundBlurSize">Blur size (background estimate)</label>
+              <input type="range" id="backgroundBlurSize" min="11" max="99" value="51" step="2" />
+              <span id="backgroundBlurSizeValue" class="range-value">51</span>
+            </div>
+          </div>
+        </div>
+        <div class="effect-block">
+          <label>
+            <input type="checkbox" id="shouldApplyClahe" />
+            CLAHE
+          </label>
+          <div class="effect-settings">
+            <div class="control">
+              <label for="claheClipLimit">Clip limit</label>
+              <input type="range" id="claheClipLimit" min="1" max="10" value="2" step="0.5" />
+              <span id="claheClipLimitValue" class="range-value">2</span>
+            </div>
+            <div class="control">
+              <label for="claheTileSize">Tile size</label>
+              <input type="range" id="claheTileSize" min="4" max="32" value="8" step="4" />
+              <span id="claheTileSizeValue" class="range-value">8</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Blur & sharpen</div>
+        <div class="effect-block">
+          <label>
+            <input type="checkbox" id="hasMedianBlur" />
+            Median blur
+          </label>
+          <div class="effect-settings">
+            <div class="control">
+              <label for="blurKernelSize">Kernel size</label>
+              <input type="range" id="blurKernelSize" min="1" max="31" value="3" step="2" />
+              <span id="blurKernelSizeValue" class="range-value">3</span>
+            </div>
+          </div>
+        </div>
+        <div class="effect-block">
+          <label>
+            <input type="checkbox" id="hasGaussianBlur" />
+            Gaussian blur
+          </label>
+          <div class="effect-settings">
+            <div class="control">
+              <label for="gaussianKernelSize">Kernel size</label>
+              <input type="range" id="gaussianKernelSize" min="3" max="31" value="3" step="2" />
+              <span id="gaussianKernelSizeValue" class="range-value">3</span>
+            </div>
+            <div class="control">
+              <label for="gaussianSigma">Sigma (0 = auto)</label>
+              <input type="range" id="gaussianSigma" min="0" max="5" value="0" step="0.5" />
+              <span id="gaussianSigmaValue" class="range-value">0</span>
+            </div>
+          </div>
+        </div>
+        <div class="effect-block">
+          <label>
+            <input type="checkbox" id="shouldSharpen" />
+            Sharpen
+          </label>
+          <div class="effect-settings">
+            <div class="control">
+              <label for="sharpenStrength">Strength</label>
+              <input type="range" id="sharpenStrength" min="0.1" max="3" value="1" step="0.1" />
+              <span id="sharpenStrengthValue" class="range-value">1</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Binarization & cleanup</div>
+        <div class="effect-block">
+          <label>
+            <input type="checkbox" id="isBinarizationActive" />
+            Binarization
+          </label>
+          <div class="effect-settings">
+            <div class="control">
+              <label for="binarizationMethod">Method</label>
+              <select id="binarizationMethod">
+                <option value="otsu">Otsu</option>
+                <option value="fixed">Fixed threshold</option>
+                <option value="adaptive">Adaptive (Gaussian)</option>
+              </select>
+            </div>
+            <div class="control" id="binarizationThresholdWrap">
+              <label for="binarizationThreshold">Threshold (0–255)</label>
+              <input type="range" id="binarizationThreshold" min="0" max="255" value="127" />
+              <span id="binarizationThresholdValue" class="range-value">127</span>
+            </div>
+            <div class="control" id="adaptiveParamsWrap">
+              <label for="adaptiveBlockSize">Block size</label>
+              <input type="range" id="adaptiveBlockSize" min="3" max="31" value="11" step="2" />
+              <span id="adaptiveBlockSizeValue" class="range-value">11</span>
+            </div>
+            <div class="control" id="adaptiveCWrap">
+              <label for="adaptiveC">C constant</label>
+              <input type="range" id="adaptiveC" min="-10" max="10" value="2" />
+              <span id="adaptiveCValue" class="range-value">2</span>
+            </div>
+          </div>
+        </div>
+        <div class="effect-block">
+          <label><span>Morphological (after binarization)</span></label>
+          <div class="effect-settings" style="display: block;">
+            <div class="control">
+              <label for="morphologicalOp">Operation</label>
+              <select id="morphologicalOp">
+                <option value="none">None</option>
+                <option value="opening">Opening (remove speckle)</option>
+                <option value="closing">Closing (fill holes)</option>
+                <option value="both">Both</option>
+              </select>
+            </div>
+            <div class="control">
+              <label for="morphologicalKernelSize">Kernel radius</label>
+              <input type="range" id="morphologicalKernelSize" min="1" max="15" value="2" />
+              <span id="morphologicalKernelSizeValue" class="range-value">2</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+      <div class="sidebar-footer">
+        <button type="button" class="btn" id="show-pipeline-code">Show pipeline code</button>
+      </div>
+    </aside>
+    <main class="main">
+      <div class="preview-wrap">
+        <img id="preview" src="" alt="Processed document" />
+      </div>
+      <div id="process-status" class="status"></div>
+    </main>
+  </div>
+
+  <aside class="code-sidebar" id="code-sidebar" aria-label="Pipeline code">
+    <div class="code-sidebar-header">
+      <button type="button" class="btn-copy" id="copy-pipeline-code">Copy to clipboard</button>
+      <button type="button" class="code-sidebar-close" id="close-code-sidebar" aria-label="Close">&#215;</button>
+    </div>
+    <div class="code-sidebar-content">
+      <pre id="pipeline-code-pre"><code id="pipeline-code"></code></pre>
+    </div>
+  </aside>
+
+  <script src="{% static 'preprocess/app.js' %}"></script>
+</body>
+</html>
